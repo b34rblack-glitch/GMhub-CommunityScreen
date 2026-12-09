@@ -60,6 +60,27 @@ const POPOUT_EXCLUDE_PATTERNS = [
 ];
 
 /**
+ * True for Foundry's own always-present interface pieces, which are never
+ * popouts: every app registered on the global `ui` object (scene
+ * navigation, players list, hotbar, sidebar tabs, pause banner, HUD ...)
+ * and any AppV2 rendered without a window frame. In v14 these all carry a
+ * `.window` object, so without this check the backdrop counted ~18 of them
+ * and stayed on permanently, and close-all tried to close them.
+ *
+ * @param {object} app
+ * @returns {boolean}
+ */
+function isCoreUi(app) {
+  if (app?.options?.window?.frame === false) return true;
+  try {
+    for (const v of Object.values(globalThis.ui ?? {})) if (v === app) return true;
+  } catch {
+    // `ui` not ready yet — treat as not core.
+  }
+  return false;
+}
+
+/**
  * Toggle the canvas-dim body class based on whether any popout is open
  * AND the `popup-backdrop` setting is enabled. Walks Foundry's own
  * application registries — no internal tracking needed.
@@ -114,6 +135,7 @@ function isPopoutLike(app) {
   // Defensive: minified or anonymous classes may lack a name.
   if (!name) return false;
   if (POPOUT_EXCLUDE_PATTERNS.some((p) => name.includes(p))) return false;
+  if (isCoreUi(app)) return false;
   const isAppV2 = !!app.window;
   const isAppV1Popout = app.options?.popOut === true;
   return isAppV2 || isAppV1Popout;
@@ -194,6 +216,12 @@ async function _closeAllPopups() {
     // Skip excluded apps — control palette, settings, etc.
     if (POPOUT_EXCLUDE_PATTERNS.some((p) => name.includes(p))) {
       skippedNames.push(name);
+      continue;
+    }
+
+    // Never close Foundry's own interface (scene nav, hotbar, chat ...).
+    if (isCoreUi(app)) {
+      skippedNames.push(`${name}(ui)`);
       continue;
     }
 
