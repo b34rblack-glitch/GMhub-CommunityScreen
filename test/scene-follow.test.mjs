@@ -234,3 +234,42 @@ test("broadcast is a no-op when the Table user is offline", async () => {
 
   assert.equal(socket.executeCalls.length, 0, "no socket traffic while the Table is offline");
 });
+
+// --- activation follow + background-tab guard -------------------------------
+
+test("Table views a newly activated scene even when it was off the old active scene", async () => {
+  env.restore();
+  env = installFoundryMock({ as: "table", tableUserId: "table-1" });
+  wire();
+  let viewed = null;
+  env.canvas.scene = { id: "stale-card" };
+  const welcome = { id: "welcome", view: async () => (viewed = "welcome") };
+  env.hooks.call("updateScene", welcome, { active: true });
+  await flush();
+  assert.equal(viewed, "welcome");
+  viewed = null;
+  env.hooks.call("updateScene", welcome, { name: "x" });
+  env.hooks.call(
+    "updateScene",
+    { id: "stale-card", view: async () => (viewed = "dup") },
+    { active: true },
+  );
+  await flush();
+  assert.equal(viewed, null, "ignores non-activation updates and the scene it is already on");
+});
+
+test("a hidden (background) GM tab does not broadcast followScene", async () => {
+  const { socket } = wire();
+  Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+  try {
+    env.canvas.scene = { id: "s1" };
+    env.hooks.onHandler("canvasReady")();
+    await flush();
+    assert.equal(dispatches(socket, "followScene").length, 0, "hidden tab stays quiet");
+  } finally {
+    delete document.visibilityState;
+  }
+  env.hooks.onHandler("canvasReady")();
+  await flush();
+  assert.equal(dispatches(socket, "followScene").length, 1, "visible tab broadcasts again");
+});

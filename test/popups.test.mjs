@@ -230,6 +230,22 @@ test("isPopoutLike/countOpenPopouts recognize AppV2 (.window) AND v1 (options.po
   assert.equal(excluded.record.closedVia, null, "ControlPalette survives");
 });
 
+test("core v14 UI (frameless AppV2 / apps on `ui`) is not popout-like and survives close-all", async () => {
+  // v14 chrome: frameless AppV2s with a `.window` object, e.g. SceneNavigation.
+  const nav = installApp("SceneNavigation", { strategy: "close" });
+  nav.app.options.window = { frame: false };
+  const hotbar = installApp("Hotbar", { strategy: "close" });
+  env.ui.hotbar = hotbar.app;
+  const sheet = installApp("JournalSheet", { strategy: "window" });
+  const { closeAll, countOpenPopouts } = setup();
+  assert.equal(countOpenPopouts(), 1, "only the real sheet counts; chrome keeps the backdrop off");
+  await closeAll();
+  assert.equal(nav.record.closedVia, null, "frameless SceneNavigation survives");
+  assert.equal(hotbar.record.closedVia, null, "ui.hotbar survives");
+  assert.ok(sheet.record.closedVia, "the real sheet still closes");
+  assert.equal(countOpenPopouts(), 0, "backdrop count returns to 0");
+});
+
 test("_showImage builds ImagePopout(src, {title, shareable:false}) and warns+returns on empty src", async () => {
   const { showImage } = setup();
   await showImage({ src: "worlds/x/art.webp", title: "Gilded Map" });
